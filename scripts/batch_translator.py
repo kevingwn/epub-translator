@@ -18,6 +18,9 @@ Usage:
 
     # Or use inline mode for smaller files (outputs HTML with markers)
     python batch_translator.py inline "chapter.xhtml"
+
+    # Fix text drift in translated JSON (resync JP text with original)
+    python batch_translator.py resync chapter_translated.json -s chapter_original.json
 """
 
 import argparse
@@ -71,6 +74,15 @@ def normalize_text(text: str) -> str:
         '當': '当',  # should
         '發': '発',  # emit
         '對': '対',  # opposite
+        '體': '体',  # body
+        '舊': '旧',  # old
+        '畫': '画',  # drawing
+        '譯': '訳',  # translate
+        '証': '証',  # proof
+        '讀': '読',  # read
+        '實': '実',  # reality
+        '處': '処',  # place
+        '氣': '気',  # spirit/energy
         # Additional common variants
         '眉尾': '眉尻',  # eyebrow end (specific phrase that agents sometimes change)
     }
@@ -265,16 +277,22 @@ def apply_batch_translation(file_path: str, translations: list, output_path: str
                 sig = compute_text_signature(t['jp'])
                 sig_map[sig] = t['tr']
 
+        # Build ID map as the most reliable fallback if extraction matched perfectly
+        id_map = {t['id']: t['tr'] for t in translations if t.get('tr') and 'id' in t}
+
         # Find and replace all paragraph content
         replaced = 0
-        for element in soup.find_all(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'figcaption']):
+        for i, element in enumerate(soup.find_all(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'figcaption'])):
             text = get_text_from_element(element).strip()
             text_normalized = normalize_text(text)
 
             translation = None
 
-            # Try exact normalized match first
-            if text_normalized in trans_map:
+            # Try ID-based match first (most reliable since we use same BS4 selector)
+            if i in id_map:
+                translation = id_map[i]
+            # Then try exact normalized text match
+            elif text_normalized in trans_map:
                 translation = trans_map[text_normalized]
             else:
                 # Fallback to signature matching
@@ -462,6 +480,58 @@ def merge_chunk_translations(template_path: str, *chunk_files) -> dict:
         return {'error': str(e)}
 
 
+def resync_translations(translated_path, original_path, output_path=None):
+    """
+    Fix 'drifted' Japanese text in a translated JSON file by syncing it with the original.
+    Often LLMs slightly modify the JP text during translation, which breaks exact matching.
+    """
+    try:
+        with open(translated_path, 'r', encoding='utf-8') as f:
+            translated_data = json.load(f)
+        
+        with open(original_path, 'r', encoding='utf-8') as f:
+            original_data = json.load(f)
+        
+        # Build ID -> Original JP map
+        if 'paragraphs' in original_data:
+            orig_paragraphs = original_data['paragraphs']
+        elif isinstance(original_data, list):
+            orig_paragraphs = original_data
+        else:
+            return {'error': 'Invalid original file format'}
+            
+        orig_map = {p['id']: p['jp'] for p in orig_paragraphs}
+        
+        # Update translated paragraphs
+        if 'paragraphs' in translated_data:
+            trans_paragraphs = translated_data['paragraphs']
+        elif isinstance(translated_data, list):
+            trans_paragraphs = translated_data
+        else:
+            return {'error': 'Invalid translation file format'}
+            
+        fixed_count = 0
+        for p in trans_paragraphs:
+            pid = p.get('id')
+            if pid is not None and pid in orig_map:
+                if p['jp'] != orig_map[pid]:
+                    p['jp'] = orig_map[pid]
+                    fixed_count += 1
+        
+        # Save fixed version
+        out_path = output_path or translated_path
+        with open(out_path, 'w', encoding='utf-8') as f:
+            json.dump(translated_data, f, ensure_ascii=False, indent=2)
+            
+        return {
+            'success': True,
+            'fixed_count': fixed_count,
+            'output': out_path
+        }
+    except Exception as e:
+        return {'error': str(e)}
+
+
 def main():
     parser = argparse.ArgumentParser(
         description='Batch EPUB translator for optimal performance',
@@ -525,6 +595,12 @@ Examples:
     merge_p.add_argument('template', help='Original template file')
     merge_p.add_argument('chunks', nargs='+', help='Translated chunk files')
     merge_p.add_argument('-o', '--output', help='Output merged translations')
+
+    # Resync command
+    resync_p = subparsers.add_parser('resync', help='Resync drifted JP text in translated JSON')
+    resync_p.add_argument('translated', help='Translated JSON file (to be fixed)')
+    resync_p.add_argument('-s', '--source', required=True, help='Source/Original JSON file (with correct JP)')
+    resync_p.add_argument('-o', '--output', help='Output file (default: overwrite translated)')
 
     args = parser.parse_args()
 
@@ -637,6 +713,16 @@ Examples:
             print(f"Merged {len(result['translations'])} translations")
         else:
             print(output)
+
+    elif args.command == 'resync':
+        result = resync_translations(args.translated, args.source, args.output)
+        
+        if 'error' in result:
+            print(f"Error: {result['error']}", file=sys.stderr)
+            sys.exit(1)
+            
+        print(f"Fixed {result['fixed_count']} paragraphs with drifted text")
+        print(f"Output: {result['output']}")
 
 
 if __name__ == '__main__':

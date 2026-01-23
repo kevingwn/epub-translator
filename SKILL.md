@@ -65,13 +65,40 @@ python .claude/skills/epub-translator/scripts/batch_translator.py extract \
 # 2. Claude translates all paragraphs in the JSON
 # (modify the 'tr' field for each paragraph)
 
-# 3. Apply all translations at once
+# 3. [OPTIONAL] Fix text drift if you edited the Japanese text by mistake
+python .claude/skills/epub-translator/scripts/batch_translator.py resync \
+  chapter_translated.json -s chapter_batch.json
+
+# 4. Apply all translations at once
 python .claude/skills/epub-translator/scripts/batch_translator.py apply \
   "./epub_work/item/xhtml/chapter.xhtml" \
   -t chapter_translated.json
 ```
 
-### For Very Large Files (Parallel Agents)
+### Robust Matching
+
+The `apply` command now uses a multi-stage matching strategy:
+1. **ID-based**: Uses the paragraph index (most reliable).
+2. **Text-based**: Uses Unicode-normalized Japanese text.
+3. **Signature-based**: Uses a fuzzy signature (fallback).
+
+This ensures 100% application even if minor character variants or unintentional edits occur.
+
+## Metadata Translation
+
+Metadata (Title, Author, Navigation) should be translated separately:
+
+```bash
+# Translate OPF metadata (Title, Creator, Publisher)
+python .claude/skills/epub-translator/scripts/metadata_translator.py --opf ./epub_work/item/volume.opf \
+  --title "Translated Title" --creator "Author Name" --lang zh-TW
+
+# Translate Navigation/TOC items
+python .claude/skills/epub-translator/scripts/metadata_translator.py --nav ./epub_work/item/xhtml/p-toc001.xhtml \
+  --strings "プロローグ=序幕" "第一話=第一話" "目次=目錄"
+```
+
+## For Very Large Files (Parallel Agents)
 
 **IMPORTANT**: When using parallel agents, each agent MUST write to a SEPARATE file to avoid conflicts.
 
@@ -222,118 +249,21 @@ IMPORTANT:
 
 ## Translation Workflow
 
-When the user asks to translate a Japanese EPUB, follow these steps:
-
 ### Phase 1: Setup & Analysis
+1. Verify dependencies.
+2. Analyze EPUB structure.
 
-1. **Verify dependencies are installed**:
-   ```bash
-   python -c "import bs4; import lxml; print('Dependencies OK')"
-   ```
-   If missing, install with: `pip install beautifulsoup4 lxml`
+### Phase 2: Extraction & Glossary
+1. Extract EPUB.
+2. Build `glossary.json` (character names, etc.).
 
-2. **Analyze the EPUB structure**:
-   ```bash
-   python .claude/skills/epub-translator/scripts/epub_extractor.py --analyze "path/to/book.epub"
-   ```
-   This shows: file count, total text volume, chapter structure, metadata
+### Phase 3: Translation
+1. Translate chapters using `batch_translator.py`.
+2. Use `resync` if Japanese text in JSON was accidentally modified.
 
-### Phase 2: Extraction
-
-3. **Extract EPUB to working directory**:
-   ```bash
-   python .claude/skills/epub-translator/scripts/epub_extractor.py "path/to/book.epub" --output-dir ./epub_work
-   ```
-   This creates:
-   - `./epub_work/` - extracted EPUB contents
-   - `./epub_work/manifest.json` - translation progress tracker
-
-### Phase 3: Glossary Creation (IMPORTANT for consistency)
-
-4. **Extract glossary candidates** (character names, places, terms):
-   ```bash
-   python .claude/skills/epub-translator/scripts/glossary_extractor.py ./epub_work --output glossary.json
-   ```
-
-5. **Review and fill in glossary translations**:
-   - Open `glossary.json`
-   - Claude translates character names, place names, and key terms
-   - This ensures consistent translations throughout the book
-   - Save the completed glossary
-
-### Phase 4: Batch Translation
-
-6. **For each XHTML file, translate using batch workflow**:
-
-   **For small files (<100 paragraphs):**
-   ```bash
-   # Extract all paragraphs with glossary
-   python .claude/skills/epub-translator/scripts/batch_translator.py extract \
-     "./epub_work/OEBPS/chapter1.xhtml" \
-     -g glossary.json \
-     -o ch1_batch.json
-
-   # Claude translates all paragraphs in the JSON (modify 'tr' fields)
-
-   # Apply all translations at once
-   python .claude/skills/epub-translator/scripts/batch_translator.py apply \
-     "./epub_work/OEBPS/chapter1.xhtml" \
-     -t ch1_translated.json
-   ```
-
-   **For large files (>100 paragraphs):**
-   ```bash
-   # Create chunked template (50 paragraphs per chunk)
-   python .claude/skills/epub-translator/scripts/batch_translator.py template \
-     "./epub_work/OEBPS/large_chapter.xhtml" \
-     --chunk-size 50 \
-     -g glossary.json \
-     -o chapter_template.json
-
-   # Translate each chunk, then merge
-   python .claude/skills/epub-translator/scripts/batch_translator.py merge \
-     chapter_template.json chunk1.json chunk2.json \
-     -o all_translations.json
-
-   # Apply merged translations
-   python .claude/skills/epub-translator/scripts/batch_translator.py apply \
-     "./epub_work/OEBPS/large_chapter.xhtml" \
-     -t all_translations.json
-   ```
-
-   **For very small files (<50 paragraphs) - Inline mode (fastest):**
-   ```bash
-   # Output clean HTML (ruby removed)
-   python .claude/skills/epub-translator/scripts/batch_translator.py inline \
-     "./epub_work/OEBPS/chapter.xhtml" -o chapter_clean.html
-
-   # Claude reads the HTML, translates all text in-place,
-   # then uses Write tool to save the translated HTML directly
-   ```
-
-### Phase 5: Metadata & Assembly
-
-7. **Update metadata**:
-   - Edit the OPF file to change `<dc:language>` to target language
-   - Optionally translate `<dc:title>` and other metadata
-
-8. **Assemble final EPUB**:
-   ```bash
-   python .claude/skills/epub-translator/scripts/epub_assembler.py ./epub_work --output "translated_book.epub"
-   ```
-
-9. **Validate** (optional but recommended):
-   ```bash
-   python .claude/skills/epub-translator/scripts/epub_assembler.py ./epub_work --validate-only
-   ```
-
-## Context Management
-
-The batch translation workflow handles context automatically:
-
-1. **Glossary Integration**: Character names, places, and terms are consistently used via the glossary file
-2. **Chunk Context**: When using chunked templates for large files, the last 3 paragraphs of each chunk are included as context for the next chunk
-3. **Manual Context**: For narrative continuity across chapters, you can track important plot points or character developments in notes between files
+### Phase 4: Metadata & Assembly
+1. Translate OPF and Navigation using `metadata_translator.py`.
+2. Rebuild EPUB using `epub_assembler.py`.
 
 ## Multi-Volume Series Translation
 
@@ -345,61 +275,13 @@ For book series, maintain consistency across volumes by:
 4. **Story notes**: Keep notes about major plot points between volumes for narrative continuity
 
 
-## Configuration
-
-### Default Settings
-- **Target Language**: Traditional Chinese (`zh-Hant`)
-- **Ruby/Furigana Handling**: Remove entirely, keep only base text
-- **Honorifics**: Preserve in romanized form (e.g., -san, -kun)
-
-### Customization
-Users can specify different preferences:
-- Target language (e.g., `en` for English, `zh-Hans` for Simplified Chinese)
-- Ruby handling (remove, keep, or convert to parenthetical)
-- Honorific handling (preserve, translate, or remove)
-
 ## Reference Documents
 
 - **EPUB_FORMAT.md**: EPUB 3.0 structure and format reference
 - **TRANSLATION_GUIDE.md**: Japanese-specific translation guidelines
 
-## Progress Tracking
-
-The `manifest.json` file tracks translation progress:
-
-```json
-{
-  "source_epub": "book.epub",
-  "target_language": "zh-Hant",
-  "files": {
-    "OEBPS/chapter1.xhtml": {
-      "status": "completed",
-      "segments": 150,
-      "translated": 150
-    },
-    "OEBPS/chapter2.xhtml": {
-      "status": "pending",
-      "segments": 200,
-      "translated": 0
-    }
-  }
-}
-```
-
-This allows resuming translation if interrupted.
-
 ## Troubleshooting
 
-### Common Issues
-
-1. **Missing dependencies**: Run `pip install beautifulsoup4 lxml`
-2. **Invalid EPUB**: Ensure the source file is a valid EPUB (ZIP with specific structure)
-3. **Encoding issues**: The scripts handle UTF-8; report if other encodings are needed
-4. **Large files**: Use `batch_translator.py template` to create chunked translations for files with many paragraphs
-
-### Validation Errors
-
-If assembly fails validation:
-1. Check that all required files exist in the work directory
-2. Ensure OPF file has valid XML syntax
-3. Verify mimetype file contains exactly "application/epub+zip"
+- **Match failures**: Use the `resync` command to restore original Japanese text in your translation JSON.
+- **Path errors**: Ensure you are using absolute paths or paths relative to the project root.
+- **Validation**: `epub_assembler.py` will report XML syntax errors if any occur during translation.
