@@ -3,8 +3,9 @@
 EPUB Extractor - Analyze and extract EPUB contents for translation.
 
 Usage:
-    python epub_extractor.py --analyze "book.epub"           # Analyze only
-    python epub_extractor.py "book.epub" --output-dir ./work # Extract to directory
+    python epub_extractor.py "book.epub"     # Report size, structure and metadata
+
+Extraction lives in run.py, which keeps its state outside the content tree.
 """
 
 import argparse
@@ -199,78 +200,6 @@ def analyze_epub(epub_path: str) -> dict:
         return {'error': str(e)}
 
 
-def extract_epub(epub_path: str, output_dir: str, target_language: str = 'zh-Hant') -> dict:
-    """Extract EPUB contents and create translation manifest."""
-    if not os.path.exists(epub_path):
-        return {'error': f'File not found: {epub_path}'}
-
-    # Create output directory
-    os.makedirs(output_dir, exist_ok=True)
-
-    try:
-        with zipfile.ZipFile(epub_path, 'r') as epub_zip:
-            # Extract all files
-            epub_zip.extractall(output_dir)
-
-            # Analyze structure
-            analysis = analyze_epub(epub_path)
-            if 'error' in analysis:
-                return analysis
-
-            # Create manifest for tracking translation progress
-            manifest = {
-                'source_epub': os.path.abspath(epub_path),
-                'output_dir': os.path.abspath(output_dir),
-                'target_language': target_language,
-                'source_language': analysis['metadata'].get('language', 'ja'),
-                'opf_path': analysis['opf_path'],
-                'page_progression': analysis['page_progression'],
-                'metadata': analysis['metadata'],
-                'files': {},
-            }
-
-            # Add content files to manifest
-            for file_info in analysis['content_files']:
-                if file_info.get('in_spine', False):
-                    manifest['files'][file_info['path']] = {
-                        'id': file_info['id'],
-                        'status': 'pending',
-                        'total_chars': file_info.get('total_chars', 0),
-                        'japanese_chars': file_info.get('japanese_chars', 0),
-                        'ruby_annotations': file_info.get('ruby_annotations', 0),
-                        'segments_extracted': 0,
-                        'segments_translated': 0,
-                    }
-
-            # Also include navigation files
-            for file_info in analysis['content_files']:
-                if not file_info.get('in_spine', False):
-                    manifest['files'][file_info['path']] = {
-                        'id': file_info['id'],
-                        'status': 'pending',
-                        'is_navigation': True,
-                        'total_chars': file_info.get('total_chars', 0),
-                    }
-
-            # Save manifest
-            manifest_path = os.path.join(output_dir, 'manifest.json')
-            with open(manifest_path, 'w', encoding='utf-8') as f:
-                json.dump(manifest, f, ensure_ascii=False, indent=2)
-
-            return {
-                'success': True,
-                'output_dir': output_dir,
-                'manifest_path': manifest_path,
-                'files_extracted': len(epub_zip.namelist()),
-                'content_files': len(manifest['files']),
-                'total_chars': analysis['totals']['total_chars'],
-                'japanese_chars': analysis['totals']['japanese_chars'],
-            }
-
-    except Exception as e:
-        return {'error': str(e)}
-
-
 def print_analysis(analysis: dict):
     """Pretty print analysis results."""
     if 'error' in analysis:
@@ -320,52 +249,28 @@ def print_analysis(analysis: dict):
 
 def main():
     parser = argparse.ArgumentParser(
-        description='Extract and analyze EPUB files for translation',
+        description='Analyze an EPUB: size, structure, metadata',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  %(prog)s --analyze "novel.epub"              # Analyze EPUB structure
-  %(prog)s "novel.epub" --output-dir ./work    # Extract to directory
-  %(prog)s "novel.epub" -o ./work -l en        # Extract with English target
+  %(prog)s "novel.epub"           # Report size, structure and metadata
+  %(prog)s "novel.epub" --json    # Same, as JSON
         """
     )
 
     parser.add_argument('epub', help='Path to EPUB file')
-    parser.add_argument('--analyze', '-a', action='store_true',
-                        help='Analyze only, do not extract')
-    parser.add_argument('--output-dir', '-o', default='./epub_work',
-                        help='Output directory for extraction (default: ./epub_work)')
-    parser.add_argument('--language', '-l', default='zh-Hant',
-                        help='Target language code (default: zh-Hant)')
     parser.add_argument('--json', action='store_true',
                         help='Output as JSON instead of formatted text')
 
     args = parser.parse_args()
 
-    if args.analyze:
-        # Analyze only
-        result = analyze_epub(args.epub)
-        if args.json:
-            print(json.dumps(result, ensure_ascii=False, indent=2))
-        else:
-            print_analysis(result)
+    result = analyze_epub(args.epub)
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
-        # Extract
-        result = extract_epub(args.epub, args.output_dir, args.language)
-        if args.json:
-            print(json.dumps(result, ensure_ascii=False, indent=2))
-        else:
-            if 'error' in result:
-                print(f"Error: {result['error']}")
-                sys.exit(1)
-            else:
-                print(f"\n✅ EPUB extracted successfully!")
-                print(f"   Output directory: {result['output_dir']}")
-                print(f"   Manifest: {result['manifest_path']}")
-                print(f"   Files extracted: {result['files_extracted']}")
-                print(f"   Content files to translate: {result['content_files']}")
-                print(f"   Total characters: {result['total_chars']:,}")
-                print(f"   Japanese characters: {result['japanese_chars']:,}")
+        print_analysis(result)
+    if 'error' in result:
+        sys.exit(1)
 
 
 if __name__ == '__main__':

@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """
-Metadata Translator - Translates OPF and Navigation documents.
+Metadata Translator - Translates OPF package metadata (title, creator, language).
+
+Navigation and TOC files are ordinary XHTML: they go through run.py like any
+other chapter. The old translate_nav() did a whole-file str.replace(), which
+also rewrote tag names and attribute values.
 """
 
 import argparse
@@ -69,45 +73,13 @@ def translate_opf(opf_path, target_lang='zh-TW', title=None, creator=None, publi
         print(f"Error translating OPF: {e}")
         return False
 
-def translate_nav(nav_path, translations):
-    """
-    Translate items in navigation-documents.xhtml or p-toc001.xhtml.
-    translations: dict of {original_text: translated_text}
-    """
-    try:
-        with open(nav_path, 'r', encoding='utf-8') as f:
-            content = f.read()
-        
-        # Simple string replacement for navigation items
-        # This is often safer than full XML parsing for EPUB XHTML which can have complex namespaces
-        new_content = content
-        for orig, trans in translations.items():
-            # Use regex to match text nodes only, avoiding tag attributes if possible
-            # But simple replacement is usually fine for these small files
-            new_content = new_content.replace(orig, trans)
-            
-        # Update language
-        new_content = re.sub(r'xml:lang="ja"', f'xml:lang="zh-TW"', new_content)
-        new_content = re.sub(r'xml:lang="zh-CN"', f'xml:lang="zh-TW"', new_content)
-
-        if new_content != content:
-            with open(nav_path, 'w', encoding='utf-8') as f:
-                f.write(new_content)
-            return True
-        return False
-    except Exception as e:
-        print(f"Error translating Nav: {e}")
-        return False
-
 def main():
     parser = argparse.ArgumentParser(description='Translate EPUB metadata')
     parser.add_argument('--opf', help='Path to OPF file')
-    parser.add_argument('--nav', help='Path to Navigation documents (XHTML)')
     parser.add_argument('--lang', default='zh-TW', help='Target language code')
     parser.add_argument('--title', help='Translated title')
     parser.add_argument('--creator', help='Translated creator/author')
     parser.add_argument('--publisher', help='Translated publisher')
-    parser.add_argument('--strings', nargs='+', help='Key=Value pairs for string replacement in NAV')
 
     args = parser.parse_args()
 
@@ -115,15 +87,6 @@ def main():
         if translate_opf(args.opf, args.lang, args.title, args.creator, args.publisher):
             print(f"Successfully updated OPF: {args.opf}")
 
-    if args.nav and args.strings:
-        trans_dict = {}
-        for s in args.strings:
-            if '=' in s:
-                k, v = s.split('=', 1)
-                trans_dict[k] = v
-        
-        if translate_nav(args.nav, trans_dict):
-            print(f"Successfully updated Nav: {args.nav}")
 
 if __name__ == '__main__':
     main()

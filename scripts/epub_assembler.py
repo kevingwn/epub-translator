@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-EPUB Assembler - Validate and reassemble translated EPUB files.
-
-Creates a valid EPUB with proper mimetype handling and structure validation.
+EPUB structure validator.
 
 Usage:
-    python epub_assembler.py ./epub_work --output "translated.epub"
-    python epub_assembler.py ./epub_work --validate-only
+    python epub_assembler.py work/build
+
+Packaging lives in run.py assemble, which zips from the OPF manifest rather
+than walking the directory, so stray state files cannot end up in the EPUB.
 """
 
 import argparse
@@ -182,91 +182,6 @@ def validate_xhtml_files(work_dir: str, opf_path: str) -> list:
     return warnings
 
 
-def update_opf_language(work_dir: str, target_language: str) -> dict:
-    """Update the language code in the OPF file."""
-    opf_path = find_opf_path(work_dir)
-    if not opf_path:
-        return {'error': 'Could not find OPF file'}
-
-    full_opf_path = os.path.join(work_dir, opf_path)
-
-    try:
-        # Register namespaces to preserve them
-        ET.register_namespace('', 'http://www.idpf.org/2007/opf')
-        ET.register_namespace('dc', 'http://purl.org/dc/elements/1.1/')
-
-        tree = ET.parse(full_opf_path)
-        root = tree.getroot()
-
-        metadata = root.find('opf:metadata', NAMESPACES)
-        if metadata is not None:
-            language = metadata.find('dc:language', NAMESPACES)
-            if language is not None:
-                old_lang = language.text
-                language.text = target_language
-
-                tree.write(full_opf_path, encoding='UTF-8', xml_declaration=True)
-
-                return {
-                    'success': True,
-                    'old_language': old_lang,
-                    'new_language': target_language,
-                }
-            else:
-                return {'error': 'No dc:language element found in OPF'}
-        else:
-            return {'error': 'No metadata element found in OPF'}
-
-    except Exception as e:
-        return {'error': str(e)}
-
-
-def create_epub(work_dir: str, output_path: str) -> dict:
-    """Create an EPUB file from the working directory."""
-    try:
-        # Validate first
-        validation = validate_epub_structure(work_dir)
-        if not validation['valid']:
-            return {
-                'error': 'Validation failed',
-                'validation_errors': validation['errors'],
-            }
-
-        # Create the EPUB (ZIP file)
-        with zipfile.ZipFile(output_path, 'w', zipfile.ZIP_DEFLATED) as epub:
-            # mimetype must be first and uncompressed
-            mimetype_path = os.path.join(work_dir, 'mimetype')
-            epub.write(mimetype_path, 'mimetype', compress_type=zipfile.ZIP_STORED)
-
-            # Add all other files
-            for root, dirs, files in os.walk(work_dir):
-                # Skip manifest.json (our tracking file)
-                for file in files:
-                    if file == 'manifest.json':
-                        continue
-                    if file == 'mimetype':
-                        continue  # Already added
-
-                    file_path = os.path.join(root, file)
-                    arc_name = os.path.relpath(file_path, work_dir)
-
-                    epub.write(file_path, arc_name)
-
-        # Get file size
-        file_size = os.path.getsize(output_path)
-
-        return {
-            'success': True,
-            'output_path': output_path,
-            'file_size': file_size,
-            'file_size_mb': round(file_size / (1024 * 1024), 2),
-            'warnings': validation['warnings'],
-        }
-
-    except Exception as e:
-        return {'error': str(e)}
-
-
 def print_validation(result: dict):
     """Pretty print validation results."""
     print("\n" + "=" * 60)
@@ -293,21 +208,16 @@ def print_validation(result: dict):
 
 def main():
     parser = argparse.ArgumentParser(
-        description='Validate and assemble translated EPUB files',
+        description='Validate an extracted EPUB tree',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  %(prog)s ./epub_work --validate-only                  # Validate only
-  %(prog)s ./epub_work --output "translated.epub"       # Create EPUB
-  %(prog)s ./epub_work -o out.epub --language zh-Hant   # Update language and create
+  %(prog)s work/build            # Validate the build tree
+  %(prog)s work/build --json     # Same, as JSON
         """
     )
 
     parser.add_argument('work_dir', help='Working directory with extracted EPUB')
-    parser.add_argument('--output', '-o', help='Output EPUB file path')
-    parser.add_argument('--validate-only', '-v', action='store_true',
-                        help='Only validate, do not create EPUB')
-    parser.add_argument('--language', '-l', help='Update target language in OPF')
     parser.add_argument('--json', action='store_true', help='Output as JSON')
 
     args = parser.parse_args()
@@ -316,52 +226,12 @@ Examples:
         print(f"Error: Directory not found: {args.work_dir}")
         sys.exit(1)
 
-    # Update language if specified
-    if args.language:
-        result = update_opf_language(args.work_dir, args.language)
-        if 'error' in result:
-            print(f"Error updating language: {result['error']}")
-            sys.exit(1)
-        elif not args.json:
-            print(f"✅ Updated language: {result['old_language']} → {result['new_language']}")
-
-    # Validate or create EPUB
-    if args.validate_only:
-        result = validate_epub_structure(args.work_dir)
-        if args.json:
-            print(json.dumps(result, ensure_ascii=False, indent=2))
-        else:
-            print_validation(result)
-            sys.exit(0 if result['valid'] else 1)
-
-    elif args.output:
-        result = create_epub(args.work_dir, args.output)
-        if args.json:
-            print(json.dumps(result, ensure_ascii=False, indent=2))
-        elif 'error' in result:
-            print(f"\n❌ Failed to create EPUB: {result['error']}")
-            if 'validation_errors' in result:
-                print("\nValidation errors:")
-                for error in result['validation_errors']:
-                    print(f"   • {error}")
-            sys.exit(1)
-        else:
-            print(f"\n✅ EPUB created successfully!")
-            print(f"   Output: {result['output_path']}")
-            print(f"   Size: {result['file_size_mb']} MB")
-
-            if result['warnings']:
-                print("\n⚠️ Warnings:")
-                for warning in result['warnings']:
-                    print(f"   • {warning}")
-
+    result = validate_epub_structure(args.work_dir)
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
-        # Default to validation
-        result = validate_epub_structure(args.work_dir)
-        if args.json:
-            print(json.dumps(result, ensure_ascii=False, indent=2))
-        else:
-            print_validation(result)
+        print_validation(result)
+    sys.exit(0 if result['valid'] else 1)
 
 
 if __name__ == '__main__':
