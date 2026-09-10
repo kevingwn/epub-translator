@@ -46,6 +46,25 @@ chapter-at-a-time reader would get wrong:
 - **Foreshadowing.** Anything whose early rendering depends on how the book ends.
 - **Who speaks dialect and who does not**, when that distinction is plot.
 
+### Source-reading traps to check for
+
+These are properties of Japanese, not of the target language, and they are easy
+to read straight past. Where the book uses them, say so in `style.md` with the
+actual lines:
+
+- **迷惑の受身 (adversative passive).** 「雨に降られた」 is not 「下雨了」 — the
+  passive carries the speaker being put out by it. Rendering it as a plain
+  statement drops the complaint. Flag the instances.
+- **Omitted subjects.** Japanese drops the subject when context supplies it;
+  Chinese often needs it back. Note where the referent is genuinely ambiguous,
+  and especially where the ambiguity is deliberate and must be preserved.
+- **擬情語.** Beyond 擬音語 (audible) and 擬態語 (manner), a third class names an
+  inner state (ワクワク, イライラ, ドキッ). These become emotional description in
+  Chinese, never a 狀聲詞 — say so explicitly, because the 擬音語 rule tempts a
+  translator to coin one.
+- **Speech-act verbs.** つぶやいた / 囁いた / 呟く carry volume and intimacy that
+  a flat 「說」 loses. If a character has a habitual one, record it as a quirk.
+
 ## Step 2 — write three files
 
 **`work/style.md`** — prescriptive; the translator follows it literally.
@@ -59,7 +78,7 @@ chapter-at-a-time reader would get wrong:
   Chinese topolect. Give examples.
 - **Punctuation.** 「」 vs 『』, ！？, ……, full-width vs half-width, numerals, the
   full-width indent at paragraph start.
-- **Onomatopoeia.** 擬音語 vs 擬態語, and what each becomes.
+- **Onomatopoeia.** 擬音語 vs 擬態語 vs 擬情語, and what each becomes.
 - **Vocabulary policy.** zh-TW forms only: 影片 not 視頻, 軟體 not 軟件, 資訊 not
   信息, 螢幕 not 屏幕, 程式 not 程序. Allowed 語氣詞 (啊/吧/嗎/呢) and banned
   mainland ones (呗/咋/啥). Add whatever this book's domain needs.

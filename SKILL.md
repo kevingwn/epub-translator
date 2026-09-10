@@ -183,7 +183,12 @@ skip those cases when it is not.
 ## Reference
 
 - `EPUB_FORMAT.md` — EPUB 3.0 structure
-- `TRANSLATION_GUIDE.md` — Japanese translation guidance
+
+There is no static translation guide. The translation conventions for a book are
+produced per book by the read-through stage, into `work/style.md`, with examples
+from that book's own text — a generic table cannot say how *this* narrator
+sounds. The Japanese-side reading traps that are worth checking every time live
+in `.claude/agents/jp-zhtw-study.md`.
 
 ## Troubleshooting
 

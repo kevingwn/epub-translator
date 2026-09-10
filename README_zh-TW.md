@@ -199,4 +199,7 @@ python tests/test_qa_check.py     # 每項檢查，以及對良品保持靜默
 ## 參考文件
 
 - `EPUB_FORMAT.md` —— EPUB 3.0 結構
-- `TRANSLATION_GUIDE.md` —— 日文翻譯指引
+
+**沒有靜態的翻譯指引文件。** 一本書的翻譯規範由通讀階段逐書產出到 `work/style.md`，
+並且帶著那本書自己的例句 —— 通用對照表說不出「這一位」敘事者該是什麼聲音。
+每次都值得檢查的日文讀解陷阱寫在 `.claude/agents/jp-zhtw-study.md` 裡。
