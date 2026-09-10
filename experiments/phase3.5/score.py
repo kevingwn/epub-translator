@@ -8,7 +8,8 @@ import os
 import re
 import sys
 
-sys.path.insert(0, r'C:\Users\kevin.gwn\source\repos\epub-translator\scripts')
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 
 from batch_translator import decode_tsv  # noqa: E402
 import qa_check  # noqa: E402

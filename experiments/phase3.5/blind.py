@@ -9,10 +9,12 @@ is shuffled per item and the key is written separately.
 """
 import argparse
 import json
+import os
 import random
 import sys
 
-sys.path.insert(0, r'C:\Users\kevin.gwn\source\repos\epub-translator\scripts')
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 
 from batch_translator import decode_tsv  # noqa: E402
 
