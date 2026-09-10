@@ -16,10 +16,13 @@ allowed-tools:
 Translates a Japanese novel to Traditional Chinese while keeping the EPUB's
 markup, CSS, images and reading order intact.
 
-One subagent reads the whole book into a single context, then translates it
-chapter by chapter. There is no chunking and no parallelism: a volume is roughly
-123K tokens of source and 85K of output, about a fifth of a 1M context window,
-so sharding buys nothing and costs consistency.
+Two stages. `jp-zhtw-study` (Opus 5) reads the entire book once and writes the
+style card, glossary and story bible; `jp-zhtw` (Sonnet 5) then translates
+chapter by chapter from those documents. There is no chunking and no
+parallelism: a volume is roughly 123K tokens of source and 85K of output, about
+a fifth of a 1M context window, so sharding buys nothing and costs consistency.
+
+The model split is measured, not assumed — see **Model choice** below.
 
 ## Setup
 
@@ -34,7 +37,8 @@ pip install beautifulsoup4 lxml
 #    and work/ruby_index.json.
 python scripts/run.py extract "book.epub"
 
-# 2. Translate. Launch the jp-zhtw subagent (see below).
+# 2a. Read-through. Launch the jp-zhtw-study subagent (Opus 5).
+# 2b. Translate.   Launch the jp-zhtw subagent (Sonnet 5).
 
 # 3. Validate.
 python scripts/run.py qa
@@ -58,22 +62,60 @@ python scripts/run.py assemble -o "translated.epub"
 python scripts/run.py status
 ```
 
-## Launching the translator
+## Launching the two stages
 
-After `extract`, launch the `jp-zhtw` agent with the Agent tool:
+**Read-through** — `.claude/agents/jp-zhtw-study.md`:
 
 ```
-Translate the book in work/. Follow your agent instructions: read every
-work/chapters/*.src.tsv and work/ruby_index.json first, write work/style.md,
-work/glossary.json and work/bible.md, then translate chapter by chapter,
+Read the book in work/ and write the reference documents. Follow your agent
+instructions: read every work/chapters/*.src.tsv and work/ruby_index.json in
+full, then write work/style.md, work/glossary.json and work/bible.md. Do not
+translate any chapters.
+```
+
+**Translation** — `.claude/agents/jp-zhtw.md`:
+
+```
+Translate the book in work/. Follow your agent instructions: read work/style.md,
+work/glossary.json and work/bible.md first, then translate chapter by chapter,
 writing work/chapters/chNN.tsv after each one.
 ```
 
-The agent definition is `.claude/agents/jp-zhtw.md`. Do not pass a model
-override — the tier is fixed there deliberately.
+Do not pass a model override to either — the tiers are set deliberately.
 
-For a revision round, send it the contents of `work/chapters/chNN.fix.md` and
-merge the `id<TAB>text` lines it returns into that chapter's `.tsv`.
+For a revision round, send the translator the contents of
+`work/chapters/chNN.fix.md` and merge the `id<TAB>text` lines it returns into
+that chapter's `.tsv`.
+
+## Model choice
+
+Opus 5 for the read-through, Sonnet 5 for translation. This was measured on 250
+paragraphs of a real book, both stages given identical style card, glossary and
+bible:
+
+| | Opus 5 | Sonnet 5 |
+|---|---|---|
+| Mechanical errors | 0 | 1 (dropped a character name) |
+| Blind dialogue comparison (20 items) | 6 | 11, 3 tie |
+| Relative quota | 2.3× | 1× |
+
+The blind result is 11-6 over 17 judged items, two-sided p = 0.33 — the honest
+reading is that register quality is indistinguishable, not that Sonnet is
+better. Sonnet is 2.3× cheaper and matched on the prose, so it translates.
+
+Both of Sonnet's residual failures were whole-book properties: it replaced a
+character's name with a pronoun, and it spent a locked motif word on two
+ordinary lines, which the validator cannot see. The read-through is what
+produces the constraints that prevent both, it runs once per book, and every
+downstream paragraph inherits it — so that stage keeps the stronger model. Its
+findings on the sample book were not derivable from any single chapter: the
+whole novel has one POV character despite three chapter titles naming others,
+and a translator who did not read to the end would very plausibly switch
+narrative voice mid-book.
+
+To re-run the comparison after a model release, repeat that design: same slice,
+same reference documents, `run.py qa` for the mechanical counts, and a blind
+sheet for register. Do not change the tier on impressions.
 
 ## Work directory
 

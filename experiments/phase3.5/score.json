@@ -1,0 +1,31 @@
+{
+  "A_opus": {
+    "errors": {},
+    "failed_ids": [],
+    "out_tokens": 8169,
+    "covered": 250,
+    "median_ratio": 0.7142857142857143,
+    "findings": []
+  },
+  "B_sonnet": {
+    "errors": {
+      "E_GLOSSARY": 1
+    },
+    "failed_ids": [
+      439
+    ],
+    "out_tokens": 8745,
+    "covered": 250,
+    "median_ratio": 0.7525773195876289,
+    "findings": [
+      {
+        "id": 439,
+        "code": "E_GLOSSARY",
+        "severity": "error",
+        "detail": "source has みぞれ but translation lacks 霙",
+        "jp": "「いまの格好、みぞれに似合ってると思う。お母さんの趣味ええね」",
+        "tr": "「我覺得妳現在這身打扮很適合妳。妳媽媽的品味不錯呢。」"
+      }
+    ]
+  }
+}

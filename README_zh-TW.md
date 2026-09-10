@@ -4,7 +4,7 @@
 
 ## 設計概念：一個 context 譯完整本書
 
-**由單一子 agent 把整本書讀進同一個 context，再逐章翻譯。不切塊、不平行、不合併。**
+**兩階段：`jp-zhtw-study`（Opus 5）通讀整本書並寫出風格卡、詞彙表、設定集；`jp-zhtw`（Sonnet 5）再依那些文件逐章翻譯。不切塊、不平行、不合併。**
 
 一冊輕小說約 12 萬日文字：
 
@@ -32,7 +32,8 @@ pip install beautifulsoup4 lxml
 # 1. 解壓。產生 work/source（永不修改）、work/build、各章原文、ruby 讀音索引
 python scripts/run.py extract "書籍.epub"
 
-# 2. 翻譯。啟動 jp-zhtw 子 agent（見下）
+# 2a. 通讀。啟動 jp-zhtw-study 子 agent（Opus 5）
+# 2b. 翻譯。啟動 jp-zhtw 子 agent（Sonnet 5）
 
 # 3. 驗證
 python scripts/run.py qa
@@ -63,7 +64,31 @@ python scripts/run.py status
 然後逐章翻譯，每譯完一章立刻寫入 work/chapters/chNN.tsv。
 ```
 
-Agent 定義在 `.claude/agents/jp-zhtw.md`。**不要指定模型** —— 層級是刻意寫死在那裡的。
+Agent 定義在 `.claude/agents/jp-zhtw-study.md` 與 `.claude/agents/jp-zhtw.md`。
+**不要指定模型** —— 層級是實測後刻意寫死的，見下。
+
+### 模型層級：實測結果
+
+用真實的書、250 段切片、兩邊給**完全相同**的風格卡與設定集：
+
+| | Opus 5 | Sonnet 5 |
+|---|---|---|
+| 機械錯誤 | 0 | 1（漏掉一個人名） |
+| 對話盲測（20 題） | 6 | 11，3 平 |
+| 相對額度 | 2.3× | 1× |
+
+盲測 17 題非平手的 11–6，雙尾 p = 0.33 —— 正確讀法是**語域品質分不出高下**，不是
+Sonnet 較好。既然譯文品質相當而額度便宜 2.3 倍，翻譯就交給 Sonnet。
+
+Sonnet 殘留的兩個問題都是**跨全書**的性質：把人名換成代名詞、把鎖死的母題詞用在
+兩處普通句子上（後者驗證器完全看不到）。通讀階段正是產生那些約束的地方，一本書
+只跑一次，而下游每個段落都繼承它 —— 所以那一階保留強模型。
+
+它在範例書上的發現沒有一項能從單一章節推得：**全書只有一個視點人物**，儘管三個
+章節標題各是別人的名字；沒讀到最後的譯者很可能在中途切換敘事聲音。
+
+模型改版後要重測，就重複同樣設計：同一切片、同一組參考文件、`run.py qa` 數機械錯誤、
+盲測表看語域。**不要憑印象改層級。**
 
 ## 翻譯 agent 做什麼
 
