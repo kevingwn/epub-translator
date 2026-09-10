@@ -22,9 +22,7 @@
         "id": 439,
         "code": "E_GLOSSARY",
         "severity": "error",
-        "detail": "source has みぞれ but translation lacks 霙",
-        "jp": "「いまの格好、みぞれに似合ってると思う。お母さんの趣味ええね」",
-        "tr": "「我覺得妳現在這身打扮很適合妳。妳媽媽的品味不錯呢。」"
+        "detail": "source has みぞれ but translation lacks 霙"
       }
     ]
   }

@@ -1,3 +1,7 @@
 __pycache__/
 *.pyc
 work/
+
+# Experiment inputs and outputs hold extracts of copyrighted books.
+experiments/**/*.tsv
+experiments/**/blind.md
